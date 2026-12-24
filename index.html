@@ -1,0 +1,1229 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Tractor Farm Game</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #17351f; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+  body { touch-action: none; user-select: none; }
+  #gameShell { position: fixed; inset: 0; width: 100dvw; height: 100dvh; overflow: hidden; background: #8ed8f8; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud {
+    position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; pointer-events: none; z-index: 5;
+  }
+  .stats { display: flex; flex-wrap: wrap; gap: 7px; max-width: calc(100% - 150px); }
+  .pill {
+    min-height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+    color: #fff; background: rgba(64, 39, 18, .72); border: 2px solid rgba(255,255,255,.78); border-radius: 999px;
+    font-weight: 800; font-size: clamp(13px, 2.1vw, 19px); line-height: 1; text-shadow: 0 1px 2px rgba(0,0,0,.45);
+    box-shadow: 0 3px 10px rgba(0,0,0,.22); backdrop-filter: blur(3px);
+  }
+  .pill small { font-size: .72em; opacity: .86; font-weight: 700; }
+  .topButtons { display: flex; gap: 8px; pointer-events: auto; }
+  button { font: inherit; cursor: pointer; }
+  .iconButton {
+    width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; color: #5b3413;
+    background: linear-gradient(#ffe9a8, #ffc94d); font-size: 21px; font-weight: 900;
+    box-shadow: 0 4px 0 #9b641d, 0 7px 14px rgba(0,0,0,.28);
+  }
+  .iconButton:active { transform: translateY(3px); box-shadow: 0 1px 0 #9b641d; }
+  #fuelWrap {
+    position: absolute; left: max(14px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 54px); z-index: 5;
+    width: min(250px, 34vw); padding: 7px 9px; border-radius: 15px; color: #fff; font-weight: 900; font-size: 13px;
+    background: rgba(64,39,18,.68); border: 2px solid rgba(255,255,255,.72); pointer-events: none;
+  }
+  #fuelBarOuter { height: 14px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: rgba(0,0,0,.38); border: 1px solid rgba(255,255,255,.75); }
+  #fuelBar { height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffcf3f, #7ee081); transition: width .15s linear; }
+  #fuelBar.low { background: linear-gradient(90deg, #ff5b4d, #ffb03a); }
+  .controls {
+    position: absolute; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom)); z-index: 6; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
+  }
+  .controlGroup { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .touchButton {
+    width: clamp(68px, 12vw, 96px); height: clamp(68px, 12vw, 96px); border-radius: 50%; border: 4px solid rgba(255,255,255,.95);
+    color: #fff; font-weight: 1000; font-size: clamp(12px, 2vw, 17px); line-height: 1.05; text-shadow: 0 2px 3px rgba(0,0,0,.45);
+    box-shadow: 0 6px 0 rgba(0,0,0,.28), 0 10px 18px rgba(0,0,0,.3); touch-action: none;
+  }
+  .touchButton span { display: block; font-size: clamp(24px, 4vw, 36px); line-height: 1; }
+  .touchButton.active, .touchButton:active { transform: translateY(5px) scale(.97); box-shadow: 0 1px 0 rgba(0,0,0,.28); filter: brightness(1.12); }
+  #brakeBtn { background: radial-gradient(circle at 35% 28%, #ff9a8a, #d63b2f 68%); }
+  #hornBtn { background: radial-gradient(circle at 35% 28%, #ffe58a, #e79a16 68%); width: clamp(60px, 10vw, 82px); height: clamp(60px, 10vw, 82px); }
+  #gasBtn { background: radial-gradient(circle at 35% 28%, #a8ef8d, #319b35 68%); }
+  #jumpBtn { background: radial-gradient(circle at 35% 28%, #9ee7ff, #1976c9 68%); }
+  .overlay {
+    position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px;
+    background: linear-gradient(rgba(20,61,31,.08), rgba(20,61,31,.28));
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: min(680px, 94vw); max-height: 94dvh; overflow: auto; text-align: center; padding: clamp(18px, 4vw, 34px);
+    color: #44280d; background: linear-gradient(#fff8dc, #ffe9ad); border: 5px solid #8a5520; border-radius: 30px;
+    box-shadow: 0 12px 0 rgba(91,52,19,.45), 0 24px 50px rgba(0,0,0,.35);
+  }
+  .card h1 { margin: 0; font-size: clamp(38px, 8vw, 72px); line-height: .95; color: #b83226; text-shadow: 0 3px 0 #fff, 0 6px 0 rgba(138,85,32,.28); letter-spacing: -.03em; }
+  .card h2 { margin: 0 0 10px; font-size: clamp(34px, 7vw, 58px); color: #b83226; }
+  .subtitle { margin: 12px auto 16px; max-width: 560px; font-size: clamp(16px, 2.7vw, 22px); font-weight: 750; line-height: 1.35; }
+  .instructions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 20px; }
+  .instructions span { padding: 7px 11px; border-radius: 999px; background: rgba(255,255,255,.68); border: 2px solid rgba(138,85,32,.35); font-weight: 850; }
+  .bigButton {
+    min-width: min(330px, 82vw); padding: 16px 30px; border: 4px solid #fff; border-radius: 999px; color: #fff;
+    background: linear-gradient(#ff6b4a, #c92f24); font-size: clamp(24px, 4.5vw, 36px); font-weight: 1000;
+    text-shadow: 0 2px 3px rgba(0,0,0,.35); box-shadow: 0 7px 0 #7c1d16, 0 14px 24px rgba(0,0,0,.3);
+  }
+  .bigButton:hover { filter: brightness(1.06); }
+  .bigButton:active { transform: translateY(5px); box-shadow: 0 2px 0 #7c1d16; }
+  .secondaryButton {
+    margin-top: 12px; padding: 10px 20px; border-radius: 999px; border: 3px solid #8a5520; color: #5b3413;
+    background: #fff8dc; font-weight: 950; font-size: 18px;
+  }
+  .record { margin-top: 15px; font-weight: 900; color: #6d4517; }
+  .keys { margin: 14px auto 0; max-width: 590px; color: #65431d; font-weight: 750; line-height: 1.45; }
+  #toast {
+    position: absolute; left: 50%; top: 18%; z-index: 8; transform: translate(-50%, -50%) scale(.9); opacity: 0;
+    padding: 10px 18px; border-radius: 999px; color: #fff; background: rgba(91,52,19,.82); border: 3px solid #fff;
+    font-size: clamp(20px, 4vw, 34px); font-weight: 1000; text-shadow: 0 2px 3px rgba(0,0,0,.4); pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #rotateOverlay { z-index: 30; background: linear-gradient(#79c7ef, #dff6ff); }
+  .phoneIcon { font-size: 76px; line-height: 1; animation: rotatePhone 1.4s ease-in-out infinite alternate; }
+  @keyframes rotatePhone { from { transform: rotate(-12deg); } to { transform: rotate(78deg); } }
+  @media (max-height: 520px) {
+    .card { padding: 14px 22px; border-radius: 24px; }
+    .card h1 { font-size: clamp(34px, 9vh, 54px); }
+    .subtitle { margin: 7px auto 9px; font-size: clamp(14px, 3.4vh, 19px); }
+    .instructions { margin: 8px 0 12px; }
+    .bigButton { padding: 11px 26px; font-size: clamp(22px, 5vh, 31px); }
+    .keys { margin-top: 9px; font-size: 14px; }
+    .record { margin-top: 9px; }
+  }
+  @media (orientation: portrait) and (max-width: 900px) {
+    #rotateOverlay { display: grid !important; }
+  }
+</style>
+</head>
+<body>
+<main id="gameShell" aria-label="Tractor Farm Game">
+  <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+  <section class="hud" aria-label="Informações da corrida">
+    <div class="stats">
+      <div class="pill">🏆 <span id="scoreValue">0</span> <small>pontos</small></div>
+      <div class="pill">🛣️ <span id="distanceValue">0</span><small>m</small></div>
+      <div class="pill">🌾 <span id="hayValue">0</span></div>
+      <div class="pill">⭐ <span id="coinValue">0</span></div>
+      <div class="pill" id="livesValue" aria-label="Vidas">❤️❤️❤️</div>
+      <div class="pill"><span id="speedValue">0</span> <small>km/h</small></div>
+    </div>
+    <div class="topButtons">
+      <button class="iconButton" id="soundBtn" type="button" aria-label="Ligar ou desligar som" title="Som (M)">🔊</button>
+      <button class="iconButton" id="fullscreenBtn" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button>
+      <button class="iconButton" id="pauseBtn" type="button" aria-label="Pausar ou continuar" title="Pausa (P)">⏸️</button>
+    </div>
+  </section>
+
+  <div id="fuelWrap">⛽ Combustível
+    <div id="fuelBarOuter"><div id="fuelBar"></div></div>
+  </div>
+
+  <div id="toast" aria-live="polite"></div>
+
+  <section class="controls" aria-label="Controles de toque">
+    <div class="controlGroup">
+      <button class="touchButton" id="brakeBtn" type="button" aria-label="Frear"><span>🛑</span>FREIO</button>
+      <button class="touchButton" id="hornBtn" type="button" aria-label="Buzinar"><span>📣</span>BUZINA</button>
+    </div>
+    <div class="controlGroup">
+      <button class="touchButton" id="gasBtn" type="button" aria-label="Acelerar"><span>🚜</span>ACELERA</button>
+      <button class="touchButton" id="jumpBtn" type="button" aria-label="Pular"><span>⬆️</span>PULA</button>
+    </div>
+  </section>
+
+  <section class="overlay" id="menuOverlay">
+    <div class="card">
+      <h1>🚜 Tractor<br>Farm Game</h1>
+      <p class="subtitle">Dirija pela fazenda, colete fardos e moedas, pule pedras e troncos e não deixe o combustível acabar!</p>
+      <div class="instructions">
+        <span>🌾 Fardo +50</span><span>✨ Dourado +150</span><span>⭐ Moeda +20</span><span>⛽ Galão abastece</span>
+      </div>
+      <button class="bigButton" id="playBtn" type="button">▶ Jogar</button>
+      <div class="record" id="menuRecord">Recorde: 0 pontos</div>
+      <p class="keys">No teclado: <strong>setas ou WASD</strong> dirigem, <strong>espaço</strong> pula, <strong>H</strong> buzina, <strong>P</strong> pausa e <strong>M</strong> liga/desliga o som. No celular, use os botões grandes na tela.</p>
+    </div>
+  </section>
+
+  <section class="overlay" id="pauseOverlay" hidden>
+    <div class="card">
+      <h2>⏸️ Pausa</h2>
+      <p class="subtitle">O trator está esperando na sombra da árvore.</p>
+      <button class="bigButton" id="resumeBtn" type="button">▶ Continuar</button><br>
+      <button class="secondaryButton" id="restartFromPauseBtn" type="button">↻ Recomeçar</button>
+    </div>
+  </section>
+
+  <section class="overlay" id="gameOverOverlay" hidden>
+    <div class="card">
+      <h2>🏁 Fim da corrida!</h2>
+      <p class="subtitle" id="gameOverText">Você fez 0 pontos.</p>
+      <div class="instructions" id="finalStats"></div>
+      <button class="bigButton" id="playAgainBtn" type="button">▶ Jogar de novo</button>
+      <div class="record" id="finalRecord">Recorde: 0 pontos</div>
+    </div>
+  </section>
+
+  <section class="overlay" id="rotateOverlay" hidden>
+    <div class="card">
+      <div class="phoneIcon">📱</div>
+      <h2>Gire o celular!</h2>
+      <p class="subtitle">Este jogo foi feito para tela cheia na horizontal. Deite o aparelho para dirigir o trator.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const shell = document.getElementById("gameShell");
+const W = 960;
+const H = 540;
+const GROUND_Y = 438;
+
+const ui = {
+  score: document.getElementById("scoreValue"),
+  distance: document.getElementById("distanceValue"),
+  hay: document.getElementById("hayValue"),
+  coins: document.getElementById("coinValue"),
+  lives: document.getElementById("livesValue"),
+  speed: document.getElementById("speedValue"),
+  fuelBar: document.getElementById("fuelBar"),
+  toast: document.getElementById("toast"),
+  menu: document.getElementById("menuOverlay"),
+  pause: document.getElementById("pauseOverlay"),
+  gameOver: document.getElementById("gameOverOverlay"),
+  menuRecord: document.getElementById("menuRecord"),
+  finalRecord: document.getElementById("finalRecord"),
+  gameOverText: document.getElementById("gameOverText"),
+  finalStats: document.getElementById("finalStats"),
+  soundBtn: document.getElementById("soundBtn"),
+  pauseBtn: document.getElementById("pauseBtn")
+};
+
+const input = { gas: false, brake: false };
+let state = "menu";
+let lastTime = performance.now();
+let elapsed = 0;
+let worldX = 0;
+let score = 0;
+let distance = 0;
+let hayCount = 0;
+let coinCount = 0;
+let lives = 3;
+let fuel = 100;
+let speed = 0;
+let invulnerable = 0;
+let spawnTimer = 0.8;
+let decorTimer = 1.2;
+let nextSignAt = 100;
+let toastTimer = 0;
+let hornTextTimer = 0;
+let shake = 0;
+let record = Number(localStorage.getItem("tractorFarmGameRecord") || 0);
+
+const tractor = {
+  x: 178,
+  y: GROUND_Y,
+  vy: 0,
+  angle: 0,
+  wheelAngle: 0,
+  grounded: true
+};
+
+let objects = [];
+let particles = [];
+let decorations = [];
+
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function rand(min, max) { return min + Math.random() * (max - min); }
+function choice(items) { return items[Math.floor(Math.random() * items.length)]; }
+
+function resizeCanvas() {
+  const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+  canvas.width = Math.round(window.innerWidth * dpr);
+  canvas.height = Math.round(window.innerHeight * dpr);
+}
+window.addEventListener("resize", resizeCanvas);
+window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 80));
+resizeCanvas();
+
+function showToast(text) {
+  ui.toast.textContent = text;
+  ui.toast.classList.add("show");
+  toastTimer = 1.15;
+}
+
+function updateRecordLabels() {
+  ui.menuRecord.textContent = "Recorde: " + record + " pontos";
+  ui.finalRecord.textContent = "Recorde: " + record + " pontos";
+}
+updateRecordLabels();
+
+function updateHud() {
+  ui.score.textContent = Math.floor(score);
+  ui.distance.textContent = Math.floor(distance);
+  ui.hay.textContent = hayCount;
+  ui.coins.textContent = coinCount;
+  ui.lives.textContent = "❤️".repeat(Math.max(0, lives)) + "🤍".repeat(Math.max(0, 3 - lives));
+  ui.speed.textContent = Math.round(speed / 9);
+  ui.fuelBar.style.width = clamp(fuel, 0, 100) + "%";
+  ui.fuelBar.classList.toggle("low", fuel < 28);
+}
+
+/* ---------------- Áudio: folk instrumental sintetizado ---------------- */
+const audio = {
+  ctx: null,
+  master: null,
+  musicGain: null,
+  sfxGain: null,
+  enabled: true,
+  timer: null,
+  nextNoteTime: 0,
+  step: 0
+};
+
+function initAudio() {
+  if (audio.ctx) {
+    if (audio.ctx.state === "suspended") audio.ctx.resume();
+    return;
+  }
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return;
+  audio.ctx = new AudioCtor();
+  audio.master = audio.ctx.createGain();
+  audio.master.gain.value = audio.enabled ? 0.9 : 0;
+  audio.master.connect(audio.ctx.destination);
+  audio.musicGain = audio.ctx.createGain();
+  audio.musicGain.gain.value = 0.34;
+  audio.musicGain.connect(audio.master);
+  audio.sfxGain = audio.ctx.createGain();
+  audio.sfxGain.gain.value = 0.55;
+  audio.sfxGain.connect(audio.master);
+}
+
+function tone(freq, start, duration, type, volume, destination, slideTo) {
+  if (!audio.ctx) return;
+  const osc = audio.ctx.createOscillator();
+  const gain = audio.ctx.createGain();
+  osc.type = type || "sine";
+  osc.frequency.setValueAtTime(freq, start);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.018);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  osc.connect(gain).connect(destination || audio.sfxGain);
+  osc.start(start);
+  osc.stop(start + duration + 0.03);
+}
+
+function noiseBurst(start, duration, volume, frequency) {
+  if (!audio.ctx) return;
+  const length = Math.max(1, Math.floor(audio.ctx.sampleRate * duration));
+  const buffer = audio.ctx.createBuffer(1, length, audio.ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+  const source = audio.ctx.createBufferSource();
+  const filter = audio.ctx.createBiquadFilter();
+  const gain = audio.ctx.createGain();
+  source.buffer = buffer;
+  filter.type = "lowpass";
+  filter.frequency.value = frequency || 900;
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  source.connect(filter).connect(gain).connect(audio.sfxGain);
+  source.start(start);
+}
+
+const chords = [
+  { bass: 130.81, notes: [261.63, 329.63, 392.00, 523.25] }, // C
+  { bass: 98.00,  notes: [246.94, 293.66, 392.00, 493.88] }, // G
+  { bass: 110.00, notes: [261.63, 329.63, 440.00, 523.25] }, // Am
+  { bass: 87.31,  notes: [220.00, 261.63, 349.23, 440.00] }  // F
+];
+const melody = [523.25, 0, 587.33, 659.25, 0, 587.33, 523.25, 0,
+                493.88, 0, 587.33, 783.99, 0, 659.25, 587.33, 0,
+                523.25, 0, 659.25, 880.00, 0, 659.25, 523.25, 0,
+                440.00, 0, 523.25, 698.46, 0, 659.25, 587.33, 0];
+
+function scheduleMusic() {
+  if (!audio.ctx || state !== "playing") return;
+  const beat = 0.46;
+  while (audio.nextNoteTime < audio.ctx.currentTime + 0.28) {
+    const step = audio.step;
+    const bar = Math.floor(step / 8) % chords.length;
+    const chord = chords[bar];
+    const t = audio.nextNoteTime;
+    if (step % 4 === 0) tone(chord.bass, t, beat * 1.7, "triangle", 0.20, audio.musicGain);
+    if (step % 4 === 2) tone(chord.bass * 1.5, t, beat * 1.2, "triangle", 0.11, audio.musicGain);
+    const arp = chord.notes[[0, 1, 2, 3, 2, 1, 2, 3][step % 8]];
+    tone(arp, t, beat * 0.92, "triangle", 0.075, audio.musicGain);
+    const lead = melody[step % melody.length];
+    if (lead) tone(lead, t, beat * 1.45, "sine", 0.085, audio.musicGain);
+    if (step % 2 === 1) noiseBurst(t, 0.045, 0.018, 5200);
+    audio.nextNoteTime += beat / 2;
+    audio.step++;
+  }
+}
+
+function startMusic() {
+  initAudio();
+  if (!audio.ctx) return;
+  if (audio.timer) clearInterval(audio.timer);
+  audio.nextNoteTime = audio.ctx.currentTime + 0.06;
+  audio.timer = setInterval(scheduleMusic, 90);
+  scheduleMusic();
+}
+
+function stopMusic() {
+  if (audio.timer) clearInterval(audio.timer);
+  audio.timer = null;
+}
+
+function sfx(name) {
+  if (!audio.ctx || !audio.enabled) return;
+  const t = audio.ctx.currentTime;
+  if (name === "coin") { tone(987.77, t, 0.12, "sine", 0.16); tone(1318.51, t + 0.07, 0.16, "sine", 0.14); }
+  if (name === "hay") { tone(659.25, t, 0.13, "triangle", 0.16); tone(783.99, t + 0.08, 0.17, "triangle", 0.15); }
+  if (name === "golden") [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => tone(f, t + i * 0.07, 0.2, "sine", 0.14));
+  if (name === "fuel") { tone(392, t, 0.16, "triangle", 0.16); tone(523.25, t + 0.1, 0.22, "triangle", 0.16); }
+  if (name === "jump") tone(330, t, 0.24, "sine", 0.13, audio.sfxGain, 660);
+  if (name === "hit") { tone(150, t, 0.28, "sawtooth", 0.13, audio.sfxGain, 70); noiseBurst(t, 0.22, 0.16, 650); }
+  if (name === "horn") { tone(392, t, 0.34, "square", 0.075); tone(494, t, 0.34, "square", 0.055); }
+  if (name === "cluck") { tone(880, t, 0.07, "square", 0.035, audio.sfxGain, 620); tone(980, t + 0.1, 0.07, "square", 0.03, audio.sfxGain, 660); }
+  if (name === "over") [523.25, 493.88, 440, 392].forEach((f, i) => tone(f, t + i * 0.18, 0.3, "triangle", 0.14));
+}
+
+function setSound(enabled) {
+  audio.enabled = enabled;
+  ui.soundBtn.textContent = enabled ? "🔊" : "🔇";
+  if (audio.master && audio.ctx) {
+    audio.master.gain.setTargetAtTime(enabled ? 0.9 : 0, audio.ctx.currentTime, 0.03);
+  }
+}
+
+/* ---------------- Tela cheia e orientação ---------------- */
+async function enterFullscreenLandscape() {
+  try {
+    if (!document.fullscreenElement && shell.requestFullscreen) {
+      await shell.requestFullscreen({ navigationUI: "hide" });
+    }
+  } catch (error) { /* alguns navegadores recusam; o jogo continua em tela cheia visual */ }
+  try {
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+  } catch (error) { /* iOS e desktop podem não permitir travar a orientação */ }
+  resizeCanvas();
+}
+
+/* ---------------- Criação de objetos ---------------- */
+function addObject(type, x, y) {
+  const sizes = {
+    hay: [58, 48], golden: [62, 52], coin: [38, 38], fuel: [44, 58],
+    rock: [58, 42], log: [82, 38], mud: [150, 30], sign: [74, 92]
+  };
+  const size = sizes[type] || [48, 48];
+  objects.push({ type, x, y, w: size[0], h: size[1], seed: Math.random() * 1000, taken: false });
+}
+
+function spawnPattern() {
+  const x = W + 90;
+  const roll = Math.random();
+  if (fuel < 42 && Math.random() < 0.48) {
+    addObject("fuel", x, GROUND_Y - 58);
+  } else if (roll < 0.24) {
+    addObject(Math.random() < 0.16 ? "golden" : "hay", x, GROUND_Y - 50);
+    if (Math.random() < 0.55) addObject("coin", x + 105, GROUND_Y - 118);
+  } else if (roll < 0.46) {
+    for (let i = 0; i < 4; i++) {
+      addObject("coin", x + i * 58, GROUND_Y - 105 - Math.sin(i / 3 * Math.PI) * 72);
+    }
+  } else if (roll < 0.66) {
+    addObject(choice(["rock", "log"]), x, GROUND_Y - 42);
+    if (Math.random() < 0.45) addObject("coin", x + 18, GROUND_Y - 150);
+  } else if (roll < 0.82) {
+    addObject("mud", x, GROUND_Y - 12);
+    if (Math.random() < 0.5) addObject("hay", x + 190, GROUND_Y - 50);
+  } else if (roll < 0.92) {
+    addObject("fuel", x, GROUND_Y - 58);
+  } else {
+    addObject("golden", x, GROUND_Y - 112);
+  }
+}
+
+function spawnDecoration() {
+  const type = Math.random() < 0.52 ? "chicken" : "cow";
+  decorations.push({ type, x: W + 100, seed: Math.random() * 1000, clucked: false });
+}
+
+function burst(x, y, colors, count) {
+  for (let i = 0; i < (count || 14); i++) {
+    particles.push({
+      x, y,
+      vx: rand(-150, 170), vy: rand(-230, -35),
+      life: rand(0.35, 0.8), maxLife: 0.8,
+      size: rand(3, 8), color: choice(colors), gravity: 520
+    });
+  }
+}
+
+function dust(x, y, amount) {
+  for (let i = 0; i < amount; i++) {
+    particles.push({
+      x: x + rand(-12, 12), y: y + rand(-5, 5),
+      vx: rand(-150, -55), vy: rand(-55, 8),
+      life: rand(0.35, 0.85), maxLife: 0.85,
+      size: rand(5, 15), color: "rgba(190,150,95,0.42)", gravity: -25
+    });
+  }
+}
+
+/* ---------------- Fluxo do jogo ---------------- */
+function resetGame() {
+  elapsed = 0;
+  worldX = 0;
+  score = 0;
+  distance = 0;
+  hayCount = 0;
+  coinCount = 0;
+  lives = 3;
+  fuel = 100;
+  speed = 245;
+  invulnerable = 0;
+  spawnTimer = 0.65;
+  decorTimer = 0.8;
+  nextSignAt = 100;
+  shake = 0;
+  objects = [];
+  particles = [];
+  decorations = [];
+  tractor.y = GROUND_Y;
+  tractor.vy = 0;
+  tractor.angle = 0;
+  tractor.grounded = true;
+  addObject("hay", 720, GROUND_Y - 50);
+  addObject("coin", 850, GROUND_Y - 130);
+  updateHud();
+}
+
+async function startGame() {
+  initAudio();
+  resetGame();
+  state = "playing";
+  ui.menu.hidden = true;
+  ui.pause.hidden = true;
+  ui.gameOver.hidden = true;
+  ui.pauseBtn.textContent = "⏸️";
+  await enterFullscreenLandscape();
+  startMusic();
+  showToast("🚜 Bora colher!");
+}
+
+function pauseGame() {
+  if (state !== "playing") return;
+  state = "paused";
+  ui.pause.hidden = false;
+  ui.pauseBtn.textContent = "▶️";
+  stopMusic();
+}
+
+function resumeGame() {
+  if (state !== "paused") return;
+  state = "playing";
+  ui.pause.hidden = true;
+  ui.pauseBtn.textContent = "⏸️";
+  initAudio();
+  startMusic();
+}
+
+function endGame(reason) {
+  if (state === "gameover") return;
+  state = "gameover";
+  stopMusic();
+  sfx("over");
+  const finalScore = Math.floor(score);
+  if (finalScore > record) {
+    record = finalScore;
+    localStorage.setItem("tractorFarmGameRecord", String(record));
+  }
+  updateRecordLabels();
+  ui.gameOverText.textContent = reason + " Você fez " + finalScore + " pontos e dirigiu " + Math.floor(distance) + " metros.";
+  ui.finalStats.innerHTML =
+    "<span>🌾 " + hayCount + " fardos</span>" +
+    "<span>⭐ " + coinCount + " moedas</span>" +
+    "<span>❤️ " + Math.max(0, lives) + " vidas</span>";
+  ui.gameOver.hidden = false;
+  updateHud();
+}
+
+function jump() {
+  if (state !== "playing" || !tractor.grounded) return;
+  tractor.vy = -790;
+  tractor.grounded = false;
+  sfx("jump");
+  dust(tractor.x - 48, GROUND_Y + 4, 8);
+}
+
+function horn() {
+  if (state !== "playing") return;
+  hornTextTimer = 0.75;
+  sfx("horn");
+}
+
+function hitObstacle(object) {
+  if (invulnerable > 0) return;
+  lives--;
+  invulnerable = 1.8;
+  shake = 0.38;
+  speed = Math.min(speed, 150);
+  sfx("hit");
+  burst(tractor.x + 45, tractor.y - 45, ["#ff6b4a", "#ffd23f", "#ffffff"], 18);
+  showToast(lives > 0 ? "💥 Ai! Restam " + lives + " vidas" : "💥 O trator quebrou!");
+  object.taken = true;
+  if (lives <= 0) endGame("O trator bateu demais.");
+}
+
+function collect(object) {
+  object.taken = true;
+  const cx = object.x + object.w / 2;
+  const cy = object.y + object.h / 2;
+  if (object.type === "hay") {
+    hayCount++; score += 50; sfx("hay"); showToast("🌾 +50");
+    burst(cx, cy, ["#ffd23f", "#f4b942", "#fff3b0"], 15);
+  } else if (object.type === "golden") {
+    hayCount++; score += 150; sfx("golden"); showToast("✨ Fardo dourado +150!");
+    burst(cx, cy, ["#fff3b0", "#ffd23f", "#ff9f1c", "#ffffff"], 28);
+  } else if (object.type === "coin") {
+    coinCount++; score += 20; sfx("coin");
+    burst(cx, cy, ["#ffe66d", "#fff8dc", "#ffb703"], 10);
+  } else if (object.type === "fuel") {
+    fuel = clamp(fuel + 42, 0, 100); score += 30; sfx("fuel"); showToast("⛽ Tanque abastecido!");
+    burst(cx, cy, ["#ef476f", "#ffd166", "#ffffff"], 16);
+  }
+}
+
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function update(dt) {
+  elapsed += dt;
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    if (toastTimer <= 0) ui.toast.classList.remove("show");
+  }
+  if (hornTextTimer > 0) hornTextTimer -= dt;
+  if (shake > 0) shake -= dt;
+
+  // Partículas continuam mesmo no menu/game over para a cena ficar viva.
+  particles = particles.filter(p => {
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += (p.gravity || 0) * dt;
+    return p.life > 0;
+  });
+
+  if (state === "menu") {
+    worldX += 42 * dt;
+    tractor.wheelAngle += dt * 1.4;
+    return;
+  }
+  if (state !== "playing") return;
+
+  const difficulty = clamp(distance / 1800, 0, 1);
+  let targetSpeed = 255 + difficulty * 105;
+  if (input.gas) targetSpeed = 455 + difficulty * 130;
+  if (input.brake) targetSpeed = 125;
+
+  const mud = objects.some(o => o.type === "mud" && tractor.grounded &&
+    tractor.x + 55 > o.x && tractor.x - 55 < o.x + o.w);
+  if (mud) {
+    targetSpeed = Math.min(targetSpeed, 165);
+    if (Math.random() < dt * 18) dust(tractor.x - 35, GROUND_Y + 3, 2);
+  }
+
+  const acceleration = targetSpeed > speed ? 310 : 520;
+  speed += clamp(targetSpeed - speed, -acceleration * dt, acceleration * dt);
+  worldX += speed * dt;
+  distance += speed * dt / 48;
+  score += speed * dt / 95;
+  fuel -= dt * (0.82 + speed / 620 + (input.gas ? 0.28 : 0));
+  if (invulnerable > 0) invulnerable -= dt;
+
+  if (fuel <= 0) {
+    fuel = 0;
+    updateHud();
+    endGame("O combustível acabou.");
+    return;
+  }
+  if (fuel < 18 && Math.floor(elapsed * 2) !== Math.floor((elapsed - dt) * 2)) {
+    showToast("⛽ Combustível acabando!");
+  }
+
+  // Física do pulo.
+  if (!tractor.grounded) {
+    tractor.vy += 1900 * dt;
+    tractor.y += tractor.vy * dt;
+    tractor.angle = clamp(tractor.vy / 2600, -0.22, 0.28);
+    if (tractor.y >= GROUND_Y) {
+      tractor.y = GROUND_Y;
+      tractor.vy = 0;
+      tractor.grounded = true;
+      tractor.angle = 0;
+      dust(tractor.x - 42, GROUND_Y + 5, 10);
+    }
+  } else {
+    tractor.angle = Math.sin(worldX / 46) * 0.012;
+    if (Math.random() < dt * (speed / 18)) dust(tractor.x - 72, GROUND_Y + 5, 1);
+  }
+  tractor.wheelAngle += speed * dt / 34;
+
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnPattern();
+    spawnTimer = rand(1.05, 1.65) * clamp(330 / Math.max(speed, 180), 0.72, 1.35);
+  }
+
+  decorTimer -= dt;
+  if (decorTimer <= 0) {
+    spawnDecoration();
+    decorTimer = rand(3.2, 6.5);
+  }
+
+  if (distance >= nextSignAt) {
+    const sign = { type: "sign", x: W + 80, y: GROUND_Y - 92, w: 78, h: 96, seed: nextSignAt, label: nextSignAt + "m", taken: false };
+    objects.push(sign);
+    nextSignAt += 100;
+  }
+
+  const playerBox = { x: tractor.x - 58, y: tractor.y - 88, w: 126, h: 92 };
+  for (const object of objects) {
+    object.x -= speed * dt;
+    if (object.taken || object.type === "sign" || object.type === "mud") continue;
+    const box = { x: object.x + 5, y: object.y + 5, w: object.w - 10, h: object.h - 8 };
+    if (!overlaps(playerBox, box)) continue;
+    if (object.type === "rock" || object.type === "log") hitObstacle(object);
+    else collect(object);
+    if (state !== "playing") return;
+  }
+  objects = objects.filter(o => !o.taken && o.x + o.w > -80);
+
+  for (const decor of decorations) {
+    const relative = decor.type === "chicken" ? 0.92 : 0.48;
+    decor.x -= speed * relative * dt;
+    if (decor.type === "chicken" && !decor.clucked && Math.abs(decor.x - tractor.x) < 190) {
+      decor.clucked = true;
+      sfx("cluck");
+    }
+  }
+  decorations = decorations.filter(d => d.x > -130);
+  updateHud();
+}
+
+/* ---------------- Desenho cartoon ---------------- */
+function roundedRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function ellipse(x, y, rx, ry, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCloud(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ellipse(0, 0, 48, 25, "rgba(255,255,255,.94)");
+  ellipse(-35, 8, 34, 19, "rgba(255,255,255,.94)");
+  ellipse(37, 8, 38, 21, "rgba(255,255,255,.94)");
+  ellipse(2, -17, 34, 25, "rgba(255,255,255,.98)");
+  ctx.restore();
+}
+
+function drawBarn(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#b83226";
+  ctx.fillRect(-62, -82, 124, 82);
+  ctx.fillStyle = "#7c241d";
+  ctx.beginPath();
+  ctx.moveTo(-76, -80); ctx.lineTo(0, -132); ctx.lineTo(76, -80); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#fff4d6"; ctx.lineWidth = 7; ctx.stroke();
+  ctx.fillStyle = "#fff4d6";
+  ctx.fillRect(-24, -52, 48, 52);
+  ctx.strokeStyle = "#8a5520"; ctx.lineWidth = 5; ctx.strokeRect(-24, -52, 48, 52);
+  ctx.beginPath(); ctx.moveTo(-24, -52); ctx.lineTo(24, 0); ctx.moveTo(24, -52); ctx.lineTo(-24, 0); ctx.stroke();
+  ctx.fillStyle = "#ffe9a8"; ctx.fillRect(-48, -70, 22, 22); ctx.fillRect(28, -70, 22, 22);
+  ctx.restore();
+}
+
+function drawTree(x, y, scale) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  ctx.fillStyle = "#7a4a21"; roundedRect(-7, -58, 14, 58, 6); ctx.fill();
+  ellipse(0, -82, 43, 42, "#2e8b3a");
+  ellipse(-31, -62, 30, 29, "#3aa344");
+  ellipse(32, -63, 31, 30, "#43b04b");
+  ctx.fillStyle = "#e63946";
+  [[-20,-82],[15,-96],[28,-64],[-4,-58]].forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI * 2); ctx.fill(); });
+  ctx.restore();
+}
+
+function drawBackground() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#65c7f7");
+  sky.addColorStop(0.55, "#bdefff");
+  sky.addColorStop(1, "#fff3c4");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sol sorridente.
+  ellipse(848, 78, 43, 43, "#ffd93d");
+  ellipse(848, 78, 34, 34, "#ffe66d");
+  ctx.fillStyle = "#8a5520";
+  ctx.beginPath(); ctx.arc(836, 72, 3.5, 0, Math.PI * 2); ctx.arc(860, 72, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#8a5520"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(848, 80, 13, 0.15, Math.PI - 0.15); ctx.stroke();
+
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 230 - (worldX * 0.08) % 1380) + 1380) % 1380 - 180;
+    drawCloud(x, 58 + (i % 3) * 34, 0.72 + (i % 2) * 0.22);
+  }
+
+  // Colinas distantes.
+  ctx.fillStyle = "#7ac74f";
+  ctx.beginPath(); ctx.moveTo(0, 348);
+  for (let x = 0; x <= W; x += 24) {
+    ctx.lineTo(x, 318 + Math.sin((x + worldX * 0.16) / 150) * 30);
+  }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = "#55ad45";
+  ctx.beginPath(); ctx.moveTo(0, 392);
+  for (let x = 0; x <= W; x += 24) {
+    ctx.lineTo(x, 366 + Math.sin((x + worldX * 0.32) / 118 + 2) * 22);
+  }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+
+  const barnX = 1180 - ((worldX * 0.34) % 1500);
+  drawBarn(barnX, 386, 0.92);
+  drawBarn(barnX + 1500, 386, 0.92);
+  for (let i = 0; i < 5; i++) {
+    const x = ((i * 310 - (worldX * 0.42) % 1550) + 1550) % 1550 - 100;
+    drawTree(x, 402, 0.72 + (i % 3) * 0.13);
+  }
+
+  // Cerca.
+  ctx.strokeStyle = "#9b641d"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  const fenceOffset = -(worldX * 0.62 % 92);
+  for (let x = fenceOffset - 92; x < W + 92; x += 92) {
+    ctx.beginPath(); ctx.moveTo(x, 386); ctx.lineTo(x, 438); ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(0, 402); ctx.lineTo(W, 402); ctx.moveTo(0, 426); ctx.lineTo(W, 426); ctx.stroke();
+
+  // Campo e estrada de terra.
+  ctx.fillStyle = "#69b83e"; ctx.fillRect(0, 430, W, 110);
+  ctx.fillStyle = "#8a5a2b"; ctx.fillRect(0, GROUND_Y + 18, W, 84);
+  ctx.fillStyle = "#a66a32"; ctx.fillRect(0, GROUND_Y + 18, W, 18);
+  ctx.fillStyle = "rgba(255,230,170,.5)";
+  const dashOffset = -(worldX % 118);
+  for (let x = dashOffset - 118; x < W + 118; x += 118) roundedRect(x, GROUND_Y + 61, 58, 9, 5), ctx.fill();
+
+  // Tufos de grama e flores.
+  for (let i = 0; i < 34; i++) {
+    const x = ((i * 83 - (worldX % 2822)) + 2822) % 2822 - 80;
+    if (x < -30 || x > W + 30) continue;
+    const y = 442 + (i % 4) * 7;
+    ctx.strokeStyle = i % 5 === 0 ? "#2f8f35" : "#3da33f";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x - 5, y - 13);
+    ctx.moveTo(x + 5, y); ctx.lineTo(x + 7, y - 16);
+    ctx.moveTo(x + 10, y); ctx.lineTo(x + 16, y - 11);
+    ctx.stroke();
+    if (i % 7 === 0) ellipse(x + 6, y - 17, 4, 4, i % 14 === 0 ? "#ff8fab" : "#fff3b0");
+  }
+}
+
+function drawCow(x, y, seed) {
+  const bob = Math.sin(elapsed * 2 + seed) * 2;
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(0.78, 0.78);
+  ctx.strokeStyle = "#5b4636"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  [[-34,18],[-12,20],[24,20],[43,17]].forEach(p => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], 58); ctx.stroke(); });
+  ellipse(0, 0, 58, 34, "#fffaf0");
+  ellipse(-18, -8, 22, 15, "#6d4c41");
+  ellipse(28, 8, 19, 13, "#6d4c41");
+  ellipse(61, -18, 25, 23, "#fffaf0");
+  ellipse(72, -8, 17, 12, "#f4a7b9");
+  ellipse(-72, -4, 12, 8, "#f4a7b9");
+  ctx.fillStyle = "#333"; ctx.beginPath(); ctx.arc(57, -25, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#6d4c41"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-56, -12); ctx.quadraticCurveTo(-76, 18, -66, 42); ctx.stroke();
+  ctx.restore();
+}
+
+function drawChicken(x, seed) {
+  const hop = Math.abs(Math.sin(elapsed * 7 + seed)) * 20;
+  const y = GROUND_Y + 12 - hop;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(elapsed * 7 + seed) * 0.08);
+  ctx.strokeStyle = "#e79a16"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-8, 12); ctx.lineTo(-13, 28); ctx.moveTo(10, 12); ctx.lineTo(15, 28); ctx.stroke();
+  ellipse(0, 0, 31, 23, "#ffffff");
+  ellipse(-25, -13, 17, 11, "#f1f5f9");
+  ellipse(27, -18, 17, 16, "#ffffff");
+  ctx.fillStyle = "#e63946";
+  [-6, 2, 10].forEach(dx => { ctx.beginPath(); ctx.arc(27 + dx, -36, 7, 0, Math.PI * 2); ctx.fill(); });
+  ctx.fillStyle = "#ffb703";
+  ctx.beginPath(); ctx.moveTo(42, -20); ctx.lineTo(59, -14); ctx.lineTo(42, -7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(31, -22, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHay(object, golden) {
+  const cx = object.x + object.w / 2;
+  const cy = object.y + object.h / 2 + Math.sin(elapsed * 4 + object.seed) * 2;
+  if (golden) {
+    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
+    glow.addColorStop(0, "rgba(255,240,150,.9)");
+    glow.addColorStop(1, "rgba(255,190,40,0)");
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, 62, 0, Math.PI * 2); ctx.fill();
+  }
+  ellipse(cx, cy, 31, 25, golden ? "#ffd23f" : "#e9b949");
+  ctx.strokeStyle = golden ? "#ff9f1c" : "#b97d1e"; ctx.lineWidth = 4;
+  [22, 14, 7].forEach(r => { ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.78, 0, 0, Math.PI * 2); ctx.stroke(); });
+  ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx - 8, cy - 7, 17, Math.PI * 1.05, Math.PI * 1.55); ctx.stroke();
+  if (golden) {
+    ctx.fillStyle = "#fff8dc"; ctx.font = "900 20px Trebuchet MS"; ctx.textAlign = "center";
+    ctx.fillText("✨", cx + 29, cy - 25 + Math.sin(elapsed * 6) * 4);
+  }
+}
+
+function drawObject(object) {
+  const cx = object.x + object.w / 2;
+  const cy = object.y + object.h / 2;
+  if (object.type === "hay") drawHay(object, false);
+  else if (object.type === "golden") drawHay(object, true);
+  else if (object.type === "coin") {
+    const bob = Math.sin(elapsed * 5 + object.seed) * 4;
+    ellipse(cx, cy + bob, 19, 19, "#ffd23f");
+    ellipse(cx, cy + bob, 14, 14, "#ffe66d");
+    ctx.fillStyle = "#d97706"; ctx.font = "900 21px Trebuchet MS"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("★", cx, cy + bob + 1);
+  } else if (object.type === "fuel") {
+    ctx.save(); ctx.translate(cx, cy + Math.sin(elapsed * 4 + object.seed) * 2);
+    ctx.fillStyle = "#d62828"; roundedRect(-20, -25, 40, 52, 8); ctx.fill();
+    ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = "#991b1b"; roundedRect(7, -36, 17, 15, 4); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-12, -13); ctx.lineTo(12, 13); ctx.moveTo(12, -13); ctx.lineTo(-12, 13); ctx.stroke();
+    ctx.restore();
+  } else if (object.type === "rock") {
+    ctx.fillStyle = "#8d99ae";
+    ctx.beginPath();
+    ctx.moveTo(object.x + 3, object.y + object.h);
+    ctx.lineTo(object.x + 12, object.y + 14);
+    ctx.lineTo(object.x + 31, object.y + 2);
+    ctx.lineTo(object.x + 52, object.y + 17);
+    ctx.lineTo(object.x + object.w - 2, object.y + object.h);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#5c677d"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.45)";
+    ctx.beginPath(); ctx.moveTo(object.x + 17, object.y + 16); ctx.lineTo(object.x + 31, object.y + 7); ctx.lineTo(object.x + 38, object.y + 18); ctx.closePath(); ctx.fill();
+  } else if (object.type === "log") {
+    ctx.save(); ctx.translate(cx, object.y + 24);
+    ctx.fillStyle = "#8a5520"; roundedRect(-42, -17, 84, 34, 17); ctx.fill();
+    ctx.strokeStyle = "#5b3413"; ctx.lineWidth = 4; ctx.stroke();
+    ellipse(39, 0, 13, 17, "#d9a05b");
+    ctx.strokeStyle = "#9b641d"; ctx.lineWidth = 3;
+    [8, 4].forEach(r => { ctx.beginPath(); ctx.ellipse(39, 0, r, r * 1.25, 0, 0, Math.PI * 2); ctx.stroke(); });
+    ctx.strokeStyle = "rgba(91,52,19,.55)";
+    ctx.beginPath(); ctx.moveTo(-34, -7); ctx.lineTo(24, -7); ctx.moveTo(-30, 7); ctx.lineTo(22, 7); ctx.stroke();
+    ctx.restore();
+  } else if (object.type === "mud") {
+    ellipse(cx, GROUND_Y + 31, object.w / 2, 17, "#6f4518");
+    ellipse(cx - 28, GROUND_Y + 27, 42, 12, "#84501d");
+    ellipse(cx + 38, GROUND_Y + 35, 48, 11, "#5d3a12");
+    ctx.fillStyle = "rgba(255,255,255,.28)";
+    [[-42,25],[8,34],[52,27]].forEach(p => { ctx.beginPath(); ctx.ellipse(cx + p[0], GROUND_Y + p[1], 13, 3, 0, 0, Math.PI * 2); ctx.fill(); });
+  } else if (object.type === "sign") {
+    ctx.save(); ctx.translate(cx, object.y);
+    ctx.fillStyle = "#7a4a21"; roundedRect(-6, 34, 12, 62, 5); ctx.fill();
+    ctx.fillStyle = "#b7792f"; roundedRect(-42, 0, 84, 42, 9); ctx.fill();
+    ctx.strokeStyle = "#6d4517"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = "#fff8dc"; ctx.font = "1000 22px Trebuchet MS"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(object.label || "100m", 0, 22);
+    ctx.restore();
+  }
+}
+
+function drawWheel(x, y, radius, angle) {
+  ctx.save(); ctx.translate(x, y);
+  ellipse(0, 0, radius, radius, "#263238");
+  ctx.strokeStyle = "#111827"; ctx.lineWidth = Math.max(5, radius * 0.22);
+  for (let i = 0; i < 10; i++) {
+    const a = angle + i * Math.PI / 5;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * radius * 0.72, Math.sin(a) * radius * 0.72);
+    ctx.lineTo(Math.cos(a) * radius * 1.02, Math.sin(a) * radius * 1.02);
+    ctx.stroke();
+  }
+  ellipse(0, 0, radius * 0.55, radius * 0.55, "#ffd23f");
+  ellipse(0, 0, radius * 0.28, radius * 0.28, "#e63946");
+  ctx.fillStyle = "#fff8dc";
+  for (let i = 0; i < 5; i++) {
+    const a = angle * 1.15 + i * Math.PI * 2 / 5;
+    ctx.beginPath(); ctx.arc(Math.cos(a) * radius * 0.42, Math.sin(a) * radius * 0.42, Math.max(2.5, radius * 0.09), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawTractor() {
+  if (invulnerable > 0 && Math.floor(elapsed * 14) % 2 === 0 && state === "playing") {
+    ctx.globalAlpha = 0.48;
+  }
+  const bob = tractor.grounded && state === "playing" ? Math.sin(worldX / 24) * 1.6 : 0;
+  ctx.save();
+  ctx.translate(tractor.x, tractor.y + bob);
+  ctx.rotate(tractor.angle);
+
+  // Sombra proporcional à altura do pulo.
+  const air = clamp((GROUND_Y - tractor.y) / 190, 0, 1);
+  ctx.save();
+  ctx.rotate(-tractor.angle);
+  ellipse(0, GROUND_Y - tractor.y + 31, 82 - air * 28, 13 - air * 4, "rgba(60,35,10," + (0.28 - air * 0.13) + ")");
+  ctx.restore();
+
+  // Escapamento e fumacinha.
+  ctx.strokeStyle = "#374151"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(34, -72); ctx.lineTo(34, -116); ctx.stroke();
+  if (state === "playing" && Math.random() < 0.42) {
+    particles.push({
+      x: tractor.x + 34, y: tractor.y - 122,
+      vx: rand(-45, -18), vy: rand(-72, -42),
+      life: rand(0.45, 0.9), maxLife: 0.9,
+      size: rand(5, 12), color: "rgba(255,255,255,0.55)", gravity: -35
+    });
+  }
+
+  // Corpo principal.
+  ctx.fillStyle = "#d62828";
+  roundedRect(-58, -72, 128, 48, 17); ctx.fill();
+  ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = "#ef476f";
+  roundedRect(18, -68, 54, 22, 11); ctx.fill();
+  ctx.fillStyle = "#ffd23f";
+  roundedRect(58, -55, 18, 16, 7); ctx.fill();
+  ctx.strokeStyle = "#b45309"; ctx.lineWidth = 3; ctx.stroke();
+
+  // Cabine e fazendeiro genérico.
+  ctx.fillStyle = "#b91c1c";
+  roundedRect(-58, -126, 76, 62, 16); ctx.fill();
+  ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = "#bdefff";
+  roundedRect(-49, -118, 58, 43, 11); ctx.fill();
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
+  ellipse(-22, -96, 17, 18, "#f2c094");
+  ctx.fillStyle = "#f4b942";
+  ellipse(-22, -113, 27, 8, "#f4b942");
+  roundedRect(-39, -128, 34, 18, 8); ctx.fill();
+  ctx.fillStyle = "#2563eb";
+  roundedRect(-38, -79, 34, 25, 9); ctx.fill();
+  ctx.strokeStyle = "#f2c094"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-12, -72); ctx.lineTo(15, -61); ctx.stroke();
+  ctx.strokeStyle = "#263238"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(19, -63, 13, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#263238";
+  ctx.beginPath(); ctx.arc(-15, -98, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#7c2d12"; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(-18, -90, 7, 0.15, Math.PI - 0.4); ctx.stroke();
+
+  // Para-lamas e rodas.
+  ctx.strokeStyle = "#991b1b"; ctx.lineWidth = 13;
+  ctx.beginPath(); ctx.arc(-43, -24, 43, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
+  ctx.beginPath(); ctx.arc(52, -17, 30, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+  drawWheel(-43, -24, 39, tractor.wheelAngle);
+  drawWheel(52, -17, 27, tractor.wheelAngle * 1.35);
+
+  if (hornTextTimer > 0) {
+    ctx.fillStyle = "#ffffff";
+    roundedRect(52, -150, 88, 42, 18); ctx.fill();
+    ctx.strokeStyle = "#8a5520"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = "#b83226"; ctx.font = "1000 25px Trebuchet MS"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("BIBI!", 96, -128);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+    ellipse(p.x, p.y, p.size, p.size * 0.82, p.color);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  const scale = Math.max(canvas.width / W, canvas.height / H);
+  const offsetX = (canvas.width - W * scale) / 2;
+  const offsetY = (canvas.height - H * scale) / 2;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#8ed8f8";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const shakeX = shake > 0 ? rand(-7, 7) * shake : 0;
+  const shakeY = shake > 0 ? rand(-5, 5) * shake : 0;
+  ctx.setTransform(scale, 0, 0, scale, offsetX + shakeX * scale, offsetY + shakeY * scale);
+
+  drawBackground();
+  for (const decor of decorations) {
+    if (decor.type === "cow") drawCow(decor.x, 392, decor.seed);
+  }
+  for (const object of objects) {
+    if (object.type === "sign" || object.type === "mud") drawObject(object);
+  }
+  for (const decor of decorations) {
+    if (decor.type === "chicken") drawChicken(decor.x, decor.seed);
+  }
+  for (const object of objects) {
+    if (object.type !== "sign" && object.type !== "mud") drawObject(object);
+  }
+  drawTractor();
+  drawParticles();
+}
+
+function frame(now) {
+  const dt = clamp((now - lastTime) / 1000, 0, 0.045);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- Controles ---------------- */
+function bindHoldButton(id, property) {
+  const button = document.getElementById(id);
+  const on = event => {
+    event.preventDefault();
+    input[property] = true;
+    button.classList.add("active");
+    if (button.setPointerCapture && event.pointerId !== undefined) {
+      try { button.setPointerCapture(event.pointerId); } catch (error) {}
+    }
+  };
+  const off = event => {
+    event.preventDefault();
+    input[property] = false;
+    button.classList.remove("active");
+  };
+  button.addEventListener("pointerdown", on);
+  button.addEventListener("pointerup", off);
+  button.addEventListener("pointercancel", off);
+  button.addEventListener("lostpointercapture", off);
+  button.addEventListener("contextmenu", event => event.preventDefault());
+}
+bindHoldButton("gasBtn", "gas");
+bindHoldButton("brakeBtn", "brake");
+
+function bindTapButton(id, action) {
+  const button = document.getElementById(id);
+  button.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    button.classList.add("active");
+    action();
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(name => {
+    button.addEventListener(name, () => button.classList.remove("active"));
+  });
+  button.addEventListener("contextmenu", event => event.preventDefault());
+}
+bindTapButton("jumpBtn", jump);
+bindTapButton("hornBtn", horn);
+
+document.getElementById("playBtn").addEventListener("click", startGame);
+document.getElementById("playAgainBtn").addEventListener("click", startGame);
+document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+document.getElementById("restartFromPauseBtn").addEventListener("click", startGame);
+document.getElementById("fullscreenBtn").addEventListener("click", async () => {
+  initAudio();
+  if (document.fullscreenElement) {
+    try { await document.exitFullscreen(); } catch (error) {}
+  } else {
+    await enterFullscreenLandscape();
+  }
+});
+ui.soundBtn.addEventListener("click", () => {
+  initAudio();
+  setSound(!audio.enabled);
+});
+ui.pauseBtn.addEventListener("click", () => {
+  if (state === "playing") pauseGame();
+  else if (state === "paused") resumeGame();
+});
+
+const pressed = new Set();
+window.addEventListener("keydown", event => {
+  const code = event.code;
+  if (["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Space"].includes(code)) event.preventDefault();
+  if (event.repeat) return;
+  pressed.add(code);
+
+  if (code === "ArrowRight" || code === "KeyD") input.gas = true;
+  if (code === "ArrowLeft" || code === "KeyA") input.brake = true;
+  if (code === "ArrowUp" || code === "KeyW" || code === "Space") jump();
+  if (code === "KeyH") horn();
+  if (code === "KeyM") { initAudio(); setSound(!audio.enabled); }
+  if (code === "KeyP" || code === "Escape") {
+    if (state === "playing") pauseGame();
+    else if (state === "paused") resumeGame();
+  }
+  if (code === "Enter") {
+    if (state === "menu" || state === "gameover") startGame();
+    else if (state === "paused") resumeGame();
+  }
+});
+window.addEventListener("keyup", event => {
+  pressed.delete(event.code);
+  if ((event.code === "ArrowRight" || event.code === "KeyD") && !pressed.has("ArrowRight") && !pressed.has("KeyD")) input.gas = false;
+  if ((event.code === "ArrowLeft" || event.code === "KeyA") && !pressed.has("ArrowLeft") && !pressed.has("KeyA")) input.brake = false;
+});
+window.addEventListener("blur", () => {
+  input.gas = false;
+  input.brake = false;
+  pressed.clear();
+  if (state === "playing") pauseGame();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state === "playing") pauseGame();
+});
+
+resetGame();
+state = "menu";
+updateHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
